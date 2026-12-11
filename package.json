@@ -1,0 +1,23 @@
+{
+  "name": "oracle-pulse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal black & white Oracle VPS and Ollama monitor",
+  "scripts": {
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "lucide-react": "^0.469.0",
+    "ssh2": "^1.16.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.6"
+  }
+}
