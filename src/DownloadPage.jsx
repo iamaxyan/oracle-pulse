@@ -124,8 +124,8 @@ export default function DownloadPage({ onOpenMonitor }) {
           <div className="dl-platform-title">Use instantly in any browser</div>
           <ul className="dl-list">
             <li><Check size={13} /> Zero installation required</li>
-            <li><Check size={13} /> Connects to local or remote Node SSH backend</li>
-            <li><Check size={13} /> Includes interactive Demo Mode preview</li>
+            <li><Check size={13} /> Connects with your VPS host, user &amp; SSH key</li>
+            <li><Check size={13} /> Live real telemetry only — zero mock data</li>
             <li><Check size={13} /> Live 5s Server-Sent Events (SSE) stream</li>
           </ul>
           <button className="btn" onClick={onOpenMonitor} style={{ alignSelf: 'flex-start' }}>

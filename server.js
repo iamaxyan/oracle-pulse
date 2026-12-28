@@ -18,12 +18,33 @@ app.use(express.json());
 
 let sshClient = null;
 let sshConnecting = null;
+let activeConfig = {
+  host: VPS_HOST,
+  port: VPS_PORT,
+  username: VPS_USER,
+  privateKey: null,
+};
 let lastCpuSample = null;
 let lastNetSample = null;
 let lastMetrics = null;
 let lastError = null;
 let history = [];
 const sseClients = new Set();
+
+function resetSshState() {
+  if (sshClient) {
+    try {
+      sshClient.end();
+    } catch {}
+    sshClient = null;
+  }
+  sshConnecting = null;
+  lastCpuSample = null;
+  lastNetSample = null;
+  lastMetrics = null;
+  lastError = null;
+  history = [];
+}
 
 const TELEMETRY_SCRIPT = `
 printf "===META===\\n"
@@ -61,12 +82,14 @@ function getSshClient() {
   if (sshConnecting) return sshConnecting;
 
   sshConnecting = new Promise((resolve, reject) => {
-    let privateKey;
-    try {
-      privateKey = fs.readFileSync(VPS_KEY_PATH);
-    } catch (err) {
-      sshConnecting = null;
-      return reject(new Error(`Cannot read SSH key at ${VPS_KEY_PATH}: ${err.message}`));
+    let privateKey = activeConfig.privateKey;
+    if (!privateKey) {
+      try {
+        privateKey = fs.readFileSync(VPS_KEY_PATH);
+      } catch (err) {
+        sshConnecting = null;
+        return reject(new Error(`No SSH key provided and cannot read key at ${VPS_KEY_PATH}: ${err.message}`));
+      }
     }
 
     const conn = new Client();
@@ -98,9 +121,9 @@ function getSshClient() {
     conn.on('end', cleanup);
 
     conn.connect({
-      host: VPS_HOST,
-      port: VPS_PORT,
-      username: VPS_USER,
+      host: activeConfig.host,
+      port: activeConfig.port,
+      username: activeConfig.username,
       privateKey,
       readyTimeout: 12000,
       keepaliveInterval: 10000,
@@ -322,7 +345,7 @@ function parseTelemetry(raw) {
 
   return {
     timestamp: new Date().toISOString(),
-    host: VPS_HOST,
+    host: activeConfig.host,
     hostname,
     kernel,
     uptimeSeconds,
@@ -383,6 +406,42 @@ async function pollVps() {
   })();
   return inFlightPoll;
 }
+
+app.post('/api/connect', async (req, res) => {
+  const { host, port, username, privateKey } = req.body || {};
+  if (!host || !username || !privateKey) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Host, SSH username, and private key are all required.',
+    });
+  }
+
+  resetSshState();
+  activeConfig = {
+    host: String(host).trim(),
+    port: Number(port) || 22,
+    username: String(username).trim(),
+    privateKey: String(privateKey),
+  };
+
+  const result = await pollVps();
+  if (!result.ok) {
+    resetSshState();
+    return res.status(502).json(result);
+  }
+  return res.json(result);
+});
+
+app.post('/api/disconnect', (req, res) => {
+  resetSshState();
+  activeConfig = {
+    host: VPS_HOST,
+    port: VPS_PORT,
+    username: VPS_USER,
+    privateKey: null,
+  };
+  res.json({ ok: true });
+});
 
 app.get('/api/metrics', async (req, res) => {
   const result = await pollVps();

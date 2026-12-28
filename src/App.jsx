@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   Activity,
   Cpu,
@@ -13,11 +13,10 @@ import {
   ArrowUpDown,
   Download,
   Monitor,
-  Settings,
-  X,
+  LogOut,
 } from 'lucide-react';
 import DownloadPage from './DownloadPage';
-import { createDemoSnapshot, seedDemoHistory } from './demoMetrics';
+import ConnectCard from './ConnectCard';
 
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 B';
@@ -88,37 +87,34 @@ function normalizeBaseUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
+function loadSavedMeta() {
+  try {
+    const raw = localStorage.getItem('oracle_pulse_conn_meta');
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { apiBase: '', host: '', port: 22, username: 'ubuntu' };
+}
+
 export default function App() {
   const [view, setView] = useState(getInitialView);
+  const [connMeta, setConnMeta] = useState(loadSavedMeta);
+  const [connected, setConnected] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState('');
   const [metrics, setMetrics] = useState(null);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [live, setLive] = useState(true);
-  const [demoMode, setDemoMode] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState('');
   const [actionNotice, setActionNotice] = useState('');
-  const [showSettings, setShowSettings] = useState(false);
-  const [apiBase, setApiBase] = useState(() => {
-    try {
-      return localStorage.getItem('oracle_pulse_api_base') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [draftApiBase, setDraftApiBase] = useState(apiBase);
-
-  const metricsRef = useRef(metrics);
-  const historyRef = useRef(history);
-  metricsRef.current = metrics;
-  historyRef.current = history;
 
   const apiUrl = useCallback(
-    (path) => {
-      const base = normalizeBaseUrl(apiBase);
+    (path, overrideBase = null) => {
+      const base = normalizeBaseUrl(overrideBase !== null ? overrideBase : connMeta.apiBase);
       return base ? `${base}${path}` : path;
     },
-    [apiBase]
+    [connMeta.apiBase]
   );
 
   const switchView = useCallback((next) => {
@@ -140,121 +136,101 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const activateDemo = useCallback((notice = '') => {
-    const seeded = seedDemoHistory();
-    setDemoMode(true);
-    setMetrics(seeded.metrics);
-    setHistory(seeded.history);
+  const handleConnect = async ({ apiBase, host, port, username, privateKey }) => {
+    setConnecting(true);
+    setConnectError('');
     setError('');
-    setLoading(false);
-    if (notice) setActionNotice(notice);
-  }, []);
+    setActionNotice('');
+
+    const nextMeta = { apiBase, host, port, username };
+    setConnMeta(nextMeta);
+    try {
+      localStorage.setItem('oracle_pulse_conn_meta', JSON.stringify(nextMeta));
+    } catch {}
+
+    try {
+      const res = await fetch(apiUrl('/api/connect', apiBase), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host, port, username, privateKey }),
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setConnectError(
+          'No Oracle Pulse SSH backend responded at that URL. Run `npm start` locally (or enter your backend URL above), or download the Android APK for direct SSH without a backend.'
+        );
+        return;
+      }
+
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setConnectError(data.error || 'SSH connection failed. Check host, username, and private key.');
+        return;
+      }
+
+      if (data.metrics) setMetrics(data.metrics);
+      if (data.history) setHistory(data.history);
+      setConnected(true);
+      setLive(true);
+    } catch (err) {
+      setConnectError(
+        `Could not reach the SSH backend${apiBase ? ` (${apiBase})` : ''}. Run \`npm start\` locally, deploy server.js to your VPS, or use the Android APK for direct SSH.`
+      );
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    try {
+      await fetch(apiUrl('/api/disconnect'), { method: 'POST' });
+    } catch {}
+    setConnected(false);
+    setMetrics(null);
+    setHistory([]);
+    setError('');
+    setConnectError('');
+    setActionNotice('');
+  };
 
   const fetchOnce = useCallback(async () => {
-    if (demoMode) {
-      const next = createDemoSnapshot(metricsRef.current, historyRef.current);
-      setMetrics(next.metrics);
-      setHistory(next.history);
-      setError('');
-      setLoading(false);
-      return;
-    }
-
+    if (!connected) return;
     setLoading(true);
     try {
       const res = await fetch(apiUrl('/api/metrics'));
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        activateDemo('No SSH backend detected — running live browser demo preview.');
-        return;
-      }
       const data = await res.json();
       if (data.metrics) setMetrics(data.metrics);
       if (data.history) setHistory(data.history);
       setError(data.ok ? '' : data.error || 'SSH connection error');
-    } catch {
-      activateDemo('Backend unreachable — running live browser demo preview.');
+    } catch (err) {
+      setError(err.message || 'Backend unreachable');
     } finally {
       setLoading(false);
     }
-  }, [apiUrl, demoMode, activateDemo]);
+  }, [connected, apiUrl]);
 
   useEffect(() => {
-    if (view !== 'monitor') return undefined;
-    if (!live) return undefined;
+    if (view !== 'monitor' || !connected || !live) return undefined;
 
-    if (demoMode) {
-      const timer = setInterval(() => {
-        const next = createDemoSnapshot(metricsRef.current, historyRef.current);
-        setMetrics(next.metrics);
-        setHistory(next.history);
-      }, 5000);
-      return () => clearInterval(timer);
-    }
-
-    let cancelled = false;
-    let es = null;
-
-    const connect = async () => {
+    const es = new EventSource(apiUrl('/api/stream'));
+    es.onmessage = (event) => {
       try {
-        const probe = await fetch(apiUrl('/api/metrics'), { method: 'GET' });
-        const contentType = probe.headers.get('content-type') || '';
-        if (!contentType.includes('application/json')) {
-          if (!cancelled) {
-            activateDemo('No SSH backend detected — running live browser demo preview.');
-          }
-          return;
-        }
-        const initial = await probe.json();
-        if (cancelled) return;
-        if (initial.metrics) setMetrics(initial.metrics);
-        if (initial.history) setHistory(initial.history);
-        setError(initial.ok ? '' : initial.error || 'Telemetry error');
+        const data = JSON.parse(event.data);
+        if (data.metrics) setMetrics(data.metrics);
+        if (data.history) setHistory(data.history);
+        setError(data.ok ? '' : data.error || 'Telemetry error');
         setLoading(false);
-
-        es = new EventSource(apiUrl('/api/stream'));
-        es.onmessage = (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            if (data.metrics) setMetrics(data.metrics);
-            if (data.history) setHistory(data.history);
-            setError(data.ok ? '' : data.error || 'Telemetry error');
-            setLoading(false);
-          } catch {}
-        };
-        es.onerror = () => {
-          setError('Stream disconnected — retrying...');
-        };
-      } catch {
-        if (!cancelled) {
-          activateDemo('Backend unreachable — running live browser demo preview.');
-        }
-      }
+      } catch {}
+    };
+    es.onerror = () => {
+      setError('Stream disconnected — retrying...');
     };
 
-    connect();
-
-    return () => {
-      cancelled = true;
-      if (es) es.close();
-    };
-  }, [live, demoMode, view, apiUrl, activateDemo]);
+    return () => es.close();
+  }, [view, connected, live, apiUrl]);
 
   const runAction = async (endpoint, label) => {
-    if (demoMode) {
-      setBusyAction(endpoint);
-      setActionNotice('');
-      setTimeout(() => {
-        setBusyAction('');
-        setActionNotice(
-          endpoint.includes('preload')
-            ? '[DEMO] qwen2.5:3b preloaded with keep_alive=-1'
-            : '[DEMO] ollama.service restarted'
-        );
-      }, 650);
-      return;
-    }
-
     setBusyAction(endpoint);
     setActionNotice('');
     try {
@@ -275,19 +251,6 @@ export default function App() {
     }
   };
 
-  const handleSaveBackend = (e) => {
-    e.preventDefault();
-    const cleaned = normalizeBaseUrl(draftApiBase);
-    setApiBase(cleaned);
-    try {
-      localStorage.setItem('oracle_pulse_api_base', cleaned);
-    } catch {}
-    setDemoMode(false);
-    setActionNotice('');
-    setError('');
-    setShowSettings(false);
-  };
-
   const memPct = metrics?.memory?.percent ?? 0;
   const cpuPct = metrics?.cpu?.totalPercent ?? 0;
   const ociSafe = metrics?.reclaimGuard?.ociSafe ?? false;
@@ -306,9 +269,9 @@ export default function App() {
               <div className="brand-sub mono">
                 {view === 'download'
                   ? 'Web App + Native Android Monitor'
-                  : metrics
-                    ? `${metrics.hostname} · ${metrics.host} · ${metrics.kernel}${demoMode ? ' · DEMO' : ''}`
-                    : 'Connecting to 130.210.7.202...'}
+                  : connected && metrics
+                    ? `${metrics.hostname} · ${metrics.host} · ${metrics.kernel}`
+                    : 'Connect via SSH to view live telemetry'}
               </div>
             </div>
           </div>
@@ -332,14 +295,14 @@ export default function App() {
             </button>
           </nav>
 
-          {view === 'monitor' && (
+          {view === 'monitor' && connected && (
             <>
               <span className={`pill mono ${live && !error ? 'pill-inverted' : ''}`}>
                 <span
                   className={`dot ${live && !error ? 'dot-pulse' : 'dot-hollow'}`}
-                  style={live && !error ? { background: demoMode ? '#f59e0b' : '#E05532' } : undefined}
+                  style={live && !error ? { background: '#E05532' } : undefined}
                 />
-                {demoMode ? (live ? 'DEMO · 5S' : 'DEMO PAUSED') : live ? (error ? 'RETRY' : 'LIVE · 5S') : 'PAUSED'}
+                {live ? (error ? 'RETRY' : 'LIVE · 5S') : 'PAUSED'}
               </span>
 
               <button className="btn" onClick={() => setLive((v) => !v)}>
@@ -352,95 +315,38 @@ export default function App() {
                 Sync
               </button>
 
-              <button
-                className="btn btn-icon"
-                title="Connection settings"
-                onClick={() => {
-                  setDraftApiBase(apiBase);
-                  setShowSettings((v) => !v);
-                }}
-              >
-                <Settings size={13} />
+              <button className="btn" onClick={handleDisconnect} title="Disconnect and clear session">
+                <LogOut size={12} />
+                Disconnect
               </button>
             </>
           )}
         </div>
       </header>
 
-      {showSettings && view === 'monitor' && (
-        <form className="card settings-panel" onSubmit={handleSaveBackend}>
-          <div className="card-header">
-            <span className="card-label">BACKEND CONNECTION</span>
-            <button
-              type="button"
-              className="btn btn-icon"
-              onClick={() => setShowSettings(false)}
-              aria-label="Close settings"
-            >
-              <X size={12} />
-            </button>
-          </div>
-          <div className="settings-row">
-            <input
-              type="url"
-              className="input mono"
-              placeholder="Leave empty for same-origin, or e.g. http://localhost:4170"
-              value={draftApiBase}
-              onChange={(e) => setDraftApiBase(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary">
-              Connect
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                activateDemo('Switched to interactive browser Demo Mode.');
-                setShowSettings(false);
-              }}
-            >
-              Demo Mode
-            </button>
-          </div>
-          <div className="brand-sub mono">
-            Tip: Run <code>npm start</code> locally with your SSH key to stream live metrics from your VPS, or install the Android APK for direct SSH on mobile.
-          </div>
-        </form>
-      )}
-
       {view === 'download' ? (
         <DownloadPage onOpenMonitor={() => switchView('monitor')} />
+      ) : !connected ? (
+        <ConnectCard
+          initialConfig={connMeta}
+          connecting={connecting}
+          error={connectError}
+          onConnect={handleConnect}
+          onOpenDownload={() => switchView('download')}
+        />
       ) : (
         <>
           {error && (
             <div className="error-banner mono">
               <span>[ERR] {error}</span>
-              <div className="actions-row">
-                <button className="btn" onClick={() => activateDemo('Switched to interactive browser Demo Mode.')}>
-                  Demo Mode
-                </button>
-                <button className="btn" onClick={fetchOnce}>Retry</button>
-              </div>
+              <button className="btn" onClick={fetchOnce}>Retry</button>
             </div>
           )}
 
           {actionNotice && (
             <div className="error-banner mono">
               <span>[OK] {actionNotice}</span>
-              <div className="actions-row">
-                {demoMode && (
-                  <button
-                    className="btn"
-                    onClick={() => {
-                      setDraftApiBase(apiBase);
-                      setShowSettings(true);
-                    }}
-                  >
-                    Connect Backend
-                  </button>
-                )}
-                <button className="btn" onClick={() => setActionNotice('')}>Dismiss</button>
-              </div>
+              <button className="btn" onClick={() => setActionNotice('')}>Dismiss</button>
             </div>
           )}
 
