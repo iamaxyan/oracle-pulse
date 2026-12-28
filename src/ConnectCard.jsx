@@ -1,14 +1,12 @@
 import React, { useRef, useState } from 'react';
 import {
   KeyRound,
-  Server,
   Upload,
-  ShieldCheck,
   AlertCircle,
-  Smartphone,
+  Download,
   ArrowRight,
   Loader2,
-  Globe,
+  ShieldCheck,
 } from 'lucide-react';
 
 export default function ConnectCard({
@@ -32,14 +30,11 @@ export default function ConnectCard({
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const content = String(reader.result || '').trim();
-      setPrivateKey(content);
+      setPrivateKey(String(reader.result || '').trim());
       setKeyFileName(file.name);
       setLocalError('');
     };
-    reader.onerror = () => {
-      setLocalError('Could not read the selected key file.');
-    };
+    reader.onerror = () => setLocalError('Could not read key file.');
     reader.readAsText(file);
   };
 
@@ -53,18 +48,9 @@ export default function ConnectCard({
     const cleanKey = privateKey.trim();
     const cleanApiBase = apiBase.trim().replace(/\/+$/, '');
 
-    if (!cleanHost) {
-      setLocalError('VPS Host / IP address is required.');
-      return;
-    }
-    if (!cleanUser) {
-      setLocalError('SSH Username is required.');
-      return;
-    }
-    if (!cleanKey) {
-      setLocalError('SSH Private Key is required (paste it or upload your key file).');
-      return;
-    }
+    if (!cleanHost) return setLocalError('Host / IP is required.');
+    if (!cleanUser) return setLocalError('Username is required.');
+    if (!cleanKey) return setLocalError('SSH private key is required.');
 
     onConnect({
       apiBase: cleanApiBase,
@@ -78,154 +64,119 @@ export default function ConnectCard({
   const displayError = localError || error;
 
   return (
-    <div className="connect-wrap">
-      <section className="card connect-card">
-        <div className="connect-head">
-          <div className="connect-icon">
-            <KeyRound size={20} />
-          </div>
-          <div>
-            <h1 className="connect-title">Connect Your VPS</h1>
-            <p className="connect-sub">
-              Enter your server details and SSH private key to stream live metrics. No mock or fake data is shown.
-            </p>
-          </div>
+    <section className="hero-login">
+      <div className="hero-login-left">
+        <span className="pill mono" style={{ alignSelf: 'flex-start' }}>
+          <ShieldCheck size={11} />
+          ZERO DATA STORED
+        </span>
+        <h1 className="hero-login-title">
+          Monitor your VPS.<br />
+          <span>Nothing stored.</span>
+        </h1>
+        <p className="hero-login-desc">
+          Minimal obsidian telemetry for Oracle VPS &amp; Ollama. Enter your SSH details to launch live monitoring, or install the Android APK for direct phone access.
+        </p>
+        <div className="hero-login-cta">
+          <button type="button" className="btn" onClick={onOpenDownload}>
+            <Download size={13} />
+            Download Android APK
+          </button>
+          <span className="mono hero-login-note">v1.0.0 · Flutter · Direct SSH</span>
+        </div>
+      </div>
+
+      <form className="card hero-login-form" onSubmit={handleSubmit}>
+        <div className="card-header">
+          <span className="card-label">
+            <KeyRound size={12} /> SSH CONNECT
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload size={11} />
+            {keyFileName || 'Upload Key'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pem,.key,.txt,*/*"
+            style={{ display: 'none' }}
+            onChange={handleFileChange}
+          />
         </div>
 
         {displayError && (
           <div className="connect-error mono">
-            <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+            <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>{displayError}</span>
           </div>
         )}
 
-        <form className="connect-form" onSubmit={handleSubmit}>
-          <div className="form-field">
-            <label className="form-label mono" htmlFor="op-backend">
-              <Globe size={12} /> BACKEND URL <span className="form-hint">(optional if running locally via npm start)</span>
-            </label>
-            <input
-              id="op-backend"
-              type="url"
-              className="input mono"
-              placeholder="e.g. http://localhost:4170 or https://pulse-api.yourdomain.com"
-              value={apiBase}
-              onChange={(e) => setApiBase(e.target.value)}
-            />
-          </div>
-
-          <div className="form-grid-3">
-            <div className="form-field form-span-2">
-              <label className="form-label mono" htmlFor="op-host">
-                <Server size={12} /> VPS HOST / IP *
-              </label>
-              <input
-                id="op-host"
-                type="text"
-                className="input mono"
-                placeholder="e.g. your-server-ip"
-                value={host}
-                onChange={(e) => setHost(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label className="form-label mono" htmlFor="op-port">
-                PORT
-              </label>
-              <input
-                id="op-port"
-                type="number"
-                min="1"
-                max="65535"
-                className="input mono"
-                value={port}
-                onChange={(e) => setPort(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="form-field">
-            <label className="form-label mono" htmlFor="op-user">
-              SSH USERNAME *
-            </label>
-            <input
-              id="op-user"
-              type="text"
-              className="input mono"
-              placeholder="ubuntu"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-field">
-            <div className="form-label-row">
-              <label className="form-label mono" htmlFor="op-key">
-                <KeyRound size={12} /> SSH PRIVATE KEY *
-              </label>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload size={11} />
-                {keyFileName ? keyFileName : 'Upload Key File'}
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pem,.key,.txt,*/*"
-                style={{ display: 'none' }}
-                onChange={handleFileChange}
-              />
-            </div>
-            <textarea
-              id="op-key"
-              className="input textarea mono"
-              rows={6}
-              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----"
-              value={privateKey}
-              onChange={(e) => {
-                setPrivateKey(e.target.value);
-                if (keyFileName) setKeyFileName('');
-              }}
-              spellCheck={false}
-              required
-            />
-          </div>
-
-          <div className="connect-actions">
-            <button type="submit" className="btn btn-primary dl-cta" disabled={connecting}>
-              {connecting ? (
-                <>
-                  <Loader2 size={14} className="spin" />
-                  Connecting...
-                </>
-              ) : (
-                <>
-                  Connect &amp; Start Monitor
-                  <ArrowRight size={14} />
-                </>
-              )}
-            </button>
-
-            <button type="button" className="btn dl-cta" onClick={onOpenDownload}>
-              <Smartphone size={14} />
-              Get Android APK
-            </button>
-          </div>
-        </form>
-
-        <div className="connect-security mono">
-          <ShieldCheck size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>
-            Your SSH key is never stored on Cloudflare or any third-party server. Browsers cannot open raw TCP SSH sockets directly — web mode connects via your Oracle Pulse Node backend (<code>npm start</code>), while the Android APK connects directly over SSH with no backend needed.
-          </span>
+        <div className="hero-form-grid">
+          <input
+            type="text"
+            className="input mono input-compact"
+            placeholder="Host / IP *"
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+            required
+          />
+          <input
+            type="number"
+            min="1"
+            max="65535"
+            className="input mono input-compact"
+            placeholder="Port"
+            value={port}
+            onChange={(e) => setPort(e.target.value)}
+          />
+          <input
+            type="text"
+            className="input mono input-compact"
+            placeholder="Username *"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+          <input
+            type="url"
+            className="input mono input-compact"
+            placeholder="Backend URL (optional)"
+            value={apiBase}
+            onChange={(e) => setApiBase(e.target.value)}
+          />
         </div>
-      </section>
-    </div>
+
+        <textarea
+          className="input textarea-compact mono"
+          rows={3}
+          placeholder="Paste SSH Private Key (-----BEGIN OPENSSH PRIVATE KEY-----) *"
+          value={privateKey}
+          onChange={(e) => {
+            setPrivateKey(e.target.value);
+            if (keyFileName) setKeyFileName('');
+          }}
+          spellCheck={false}
+          required
+        />
+
+        <button type="submit" className="btn btn-primary hero-submit" disabled={connecting}>
+          {connecting ? (
+            <>
+              <Loader2 size={14} className="spin" />
+              Connecting...
+            </>
+          ) : (
+            <>
+              Connect &amp; Monitor
+              <ArrowRight size={14} />
+            </>
+          )}
+        </button>
+      </form>
+    </section>
   );
 }
