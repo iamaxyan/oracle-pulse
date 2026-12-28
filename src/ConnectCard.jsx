@@ -123,7 +123,7 @@ export default function ConnectCard({
                 id="op-host"
                 type="text"
                 className="input mono"
-                placeholder="e.g. 130.210.7.202"
+                placeholder="e.g. your-server-ip"
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
                 required

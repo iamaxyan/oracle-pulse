@@ -35,7 +35,7 @@ df -kP / | tail -n 1
 printf "===NET===\n"
 cat /proc/net/dev
 printf "===SVC===\n"
-for s in ollama sppas docker; do
+for s in ollama docker; do
   printf "%s|%s\n" "$s" "$(systemctl is-active $s 2>/dev/null || true)"
 done
 printf "oracle-cloud-agent|%s\n" "$(snap services oracle-cloud-agent 2>/dev/null | awk 'NR==2{print $3}' || true)"
@@ -209,7 +209,7 @@ ps -eo pid,user,%cpu,%mem,comm --sort=-%mem | head -n 9
     return VpsMetrics(
       timestamp: DateTime.tryParse((m['timestamp'] ?? '').toString()) ?? DateTime.now(),
       host: (m['host'] ?? '').toString(),
-      hostname: (m['hostname'] ?? 'ra-one').toString(),
+      hostname: (m['hostname'] ?? 'vps-host').toString(),
       kernel: (m['kernel'] ?? '').toString(),
       uptimeSeconds: (m['uptimeSeconds'] as num?)?.toInt() ?? 0,
       load1: (load['m1'] as num?)?.toDouble() ?? 0,
@@ -273,7 +273,7 @@ ps -eo pid,user,%cpu,%mem,comm --sort=-%mem | head -n 9
     }
 
     final meta = sections['META'] ?? [];
-    final hostname = meta.isNotEmpty ? meta[0].trim() : 'ra-one';
+    final hostname = meta.isNotEmpty ? meta[0].trim() : 'vps-host';
     final kernel = meta.length > 1 ? meta[1].trim() : 'aarch64';
     final uptimeSeconds =
         meta.length > 2 ? (double.tryParse(meta[2].trim())?.floor() ?? 0) : 0;

@@ -33,7 +33,7 @@ npm run build
 npm start
 ```
 
-Open `http://127.0.0.1:4170`. By default, `server.js` reads your SSH key from `~/.ssh/oracle_server` (override with `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_KEY`, `PORT`).
+Open `http://127.0.0.1:4170` and enter your VPS Host/IP, Port, SSH Username, and Private Key (or configure via `VPS_HOST`, `VPS_PORT`, `VPS_USER`, `VPS_KEY`, `PORT` environment variables).
 
 If you open the built web app statically (e.g. GitHub Pages or Vercel) without a running SSH backend, it automatically runs in **Demo Mode** so anyone can preview the interface in the browser, and includes a **Settings** button to point to a custom backend URL.
 

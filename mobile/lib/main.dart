@@ -69,7 +69,7 @@ class _MonitorShellState extends State<MonitorShell> {
 
   int _tabIndex = 0;
   String _mode = 'ssh';
-  String _host = '130.210.7.202';
+  String _host = '';
   int _port = 22;
   String _user = 'ubuntu';
   String _sshKey = '';
@@ -102,7 +102,7 @@ class _MonitorShellState extends State<MonitorShell> {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
       _mode = prefs.getString('mode') ?? 'ssh';
-      _host = prefs.getString('host') ?? '130.210.7.202';
+      _host = prefs.getString('host') ?? '';
       _port = prefs.getInt('port') ?? 22;
       _user = prefs.getString('user') ?? 'ubuntu';
       _sshKey = prefs.getString('sshKey') ?? '';
@@ -193,7 +193,7 @@ class _MonitorShellState extends State<MonitorShell> {
           username: _user,
           privateKeyPem: _sshKey,
         );
-        _showToast('Model qwen2.5:3b warmed up and locked in memory.');
+        _showToast('Ollama model warmed up and locked in memory.');
       } else {
         await _service.restartOllama(
           host: _host,
@@ -370,7 +370,7 @@ class _MonitorShellState extends State<MonitorShell> {
 
     if (saved == true) {
       final prefs = await SharedPreferences.getInstance();
-      final nextHost = hostCtrl.text.trim().isEmpty ? '130.210.7.202' : hostCtrl.text.trim();
+      final nextHost = hostCtrl.text.trim();
       final nextPort = int.tryParse(portCtrl.text.trim()) ?? 22;
       final nextUser = userCtrl.text.trim().isEmpty ? 'ubuntu' : userCtrl.text.trim();
       final nextKey = keyCtrl.text.trim();

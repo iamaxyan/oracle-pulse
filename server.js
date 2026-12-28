@@ -6,10 +6,10 @@ const path = require('path');
 const { Client } = require('ssh2');
 
 const PORT = Number(process.env.PORT || 4170);
-const VPS_HOST = process.env.VPS_HOST || '130.210.7.202';
+const VPS_HOST = process.env.VPS_HOST || '';
 const VPS_PORT = Number(process.env.VPS_PORT || 22);
 const VPS_USER = process.env.VPS_USER || 'ubuntu';
-const VPS_KEY_PATH = process.env.VPS_KEY || path.join(os.homedir(), '.ssh', 'oracle_server');
+const VPS_KEY_PATH = process.env.VPS_KEY || path.join(os.homedir(), '.ssh', 'id_rsa');
 const DIST_DIR = path.join(__dirname, 'dist');
 
 const app = express();
@@ -61,7 +61,7 @@ df -kP / | tail -n 1
 printf "===NET===\\n"
 cat /proc/net/dev
 printf "===SVC===\\n"
-for s in ollama sppas docker; do
+for s in ollama docker; do
   printf "%s|%s|%s\\n" "$s" "$(systemctl is-active $s 2>/dev/null || true)" "$(systemctl is-enabled $s 2>/dev/null || true)"
 done
 printf "oca|%s\\n" "$(snap services oracle-cloud-agent 2>/dev/null | awk 'NR==2{print $3}' || true)"
@@ -273,7 +273,7 @@ function parseNet(lines) {
 function parseTelemetry(raw) {
   const s = parseSections(raw);
   const meta = s.META || [];
-  const hostname = meta[0] || 'ra-one';
+  const hostname = meta[0] || 'vps-host';
   const kernel = meta[1] || 'aarch64';
   const uptimeSeconds = Math.floor(Number(meta[2] || 0));
   const loadParts = (meta[3] || '0 0 0').split(/\s+/);
@@ -468,7 +468,7 @@ app.post('/api/actions/preload-ollama', async (req, res) => {
   try {
     await execRemote('/usr/local/bin/ollama-preload.sh');
     const result = await pollVps();
-    res.json({ ok: true, message: 'qwen2.5:3b preloaded with keep_alive=-1', ...result });
+    res.json({ ok: true, message: 'Ollama model preloaded with keep_alive=-1', ...result });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
